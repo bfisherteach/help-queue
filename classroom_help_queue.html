@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Studio Help Queue — Practical Session Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    /* Smooth subtle pulse for active helping indicator */
+    @keyframes softPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(1.15); }
+    }
+    .pulse-dot {
+      animation: softPulse 2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand / Title -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <!-- Raised Hand SVG Icon -->
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.05 4.575a1.575 1.575 0 1 0-3.15 0v3m3.15-3v-1.5a1.575 1.575 0 0 1 3.15 0v1.5m-3.15 0 .075 5.925m3.075.75V4.575m0 0a1.575 1.575 0 0 1 3.15 0V15M6.9 7.575a1.575 1.575 0 1 0-3.15 0v8.175a6.75 6.75 0 0 0 6.75 6.75h2.018a5.25 5.25 0 0 0 3.712-1.538l1.732-1.732a5.25 5.25 0 0 0 1.538-3.712l.003-2.024a.668.668 0 0 1 .198-.471 1.575 1.575 0 1 0-2.228-2.228 3.818 3.818 0 0 0-1.12 2.687M6.9 7.575V12m6.27 4.318A4.49 4.49 0 0 1 16.35 15m.002 0h-.002" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">Studio Help Queue</h1>
+          <div class="flex items-center gap-2 text-xs text-slate-500">
+            <span id="connection-dot" class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+            <span id="connection-status">Connecting live board...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Controls: Mode Switcher -->
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <!-- Live Queue Count Pill (visible in Learner mode) -->
+        <div id="header-queue-pill" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200">
+          <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+          <span id="header-waiting-count">0 waiting</span>
+        </div>
+
+        <!-- Mode Toggle Button -->
+        <button
+          id="mode-toggle-btn"
+          type="button"
+          class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all shadow-sm bg-slate-900 text-white border-slate-900 hover:bg-slate-800 active:scale-[0.99]"
+        >
+          <svg id="mode-toggle-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0V12a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 12V5.25" />
+          </svg>
+          <span id="mode-toggle-label">Teacher / Board Mode</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast / Non-Blocking Notification Banner -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+    <!-- ========================================================= -->
+    <!-- VIEW 1: LEARNER SUBMIT & LIVE STATUS VIEW                 -->
+    <!-- ========================================================= -->
+    <section id="learner-view" class="max-w-lg mx-auto space-y-6">
+
+      <!-- Active Ticket Card (Shown when this learner has an open request) -->
+      <div id="learner-active-card" class="hidden bg-white rounded-2xl border-2 border-indigo-600 shadow-lg overflow-hidden">
+        <div id="learner-status-banner" class="bg-indigo-600 text-white px-5 py-3 flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider">Your Live Queue Ticket</span>
+          <span id="learner-live-badge" class="inline-flex items-center gap-1.5 text-xs font-semibold bg-white/20 px-2.5 py-0.5 rounded-full">
+            <span class="w-2 h-2 rounded-full bg-white pulse-dot"></span>
+            Live Synced
+          </span>
+        </div>
+
+        <div class="p-6 text-center space-y-5">
+          <div>
+            <p id="learner-position-label" class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Current Position</p>
+            <div id="learner-position-value" class="text-4xl sm:text-5xl font-extrabold text-slate-900 tracking-tight">
+              #1
+            </div>
+            <p id="learner-position-subtext" class="text-sm text-slate-600 mt-1.5">
+              Keep working where you can — your name is on the board.
+            </p>
+          </div>
+
+          <!-- Learner's own summary pill -->
+          <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 text-left flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="text-xs text-slate-500 font-medium">Listed on board as</div>
+              <div id="learner-ticket-name" class="text-base font-bold text-slate-900 truncate">Sam T.</div>
+              <div id="learner-ticket-note" class="text-xs text-slate-500 truncate mt-0.5"></div>
+            </div>
+            <span id="learner-ticket-tag" class="shrink-0 px-3 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-800 border border-sky-200">
+              Tech / Setup
+            </span>
+          </div>
+
+          <!-- Currently Helping Preview for Learner -->
+          <div id="learner-currently-helping-info" class="text-xs text-slate-500 bg-slate-50 rounded-xl px-4 py-2.5 border border-slate-200">
+            Teacher is currently assisting: <strong id="learner-seeing-current" class="text-slate-800">Nobody yet</strong>
+          </div>
+
+          <!-- Self-Cancel Button -->
+          <button
+            id="learner-cancel-btn"
+            type="button"
+            class="w-full py-3.5 px-4 rounded-xl font-semibold text-sm text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+            </svg>
+            Cancel / I'm sorted now
+          </button>
+        </div>
+      </div>
+
+      <!-- Submission Form Card (Shown when learner is not currently in queue) -->
+      <div id="learner-form-card" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-6 sm:p-7 border-b border-slate-100">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100 mb-3">
+            Practical Session Support
+          </span>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Need a hand? Join the queue</h2>
+          <p class="text-sm text-slate-500 mt-1">
+            Add your name once and carry on working until your turn comes up on the main screen.
+          </p>
+        </div>
+
+        <form id="help-request-form" class="p-6 sm:p-7 space-y-5">
+          <!-- Name Input -->
+          <div>
+            <label for="learner-name-input" class="block text-sm font-semibold text-slate-800 mb-1.5">
+              First Name + Last Initial <span class="text-rose-500">*</span>
+            </label>
+            <input
+              id="learner-name-input"
+              type="text"
+              maxlength="24"
+              required
+              placeholder="e.g. Sam T."
+              autocomplete="off"
+              class="w-full px-4 py-3 rounded-xl border border-slate-300 text-slate-900 placeholder-slate-400 text-base font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+            />
+            <p class="text-xs text-slate-400 mt-1.5">Shown on the shared classroom board (no full surnames needed).</p>
+          </div>
+
+          <!-- Lightweight Category Tag Selector -->
+          <div>
+            <label class="block text-sm font-semibold text-slate-800 mb-2">
+              What kind of help do you need? <span class="text-rose-500">*</span>
+            </label>
+            <div class="grid grid-cols-2 gap-2.5" id="tag-selector-grid">
+              <button
+                type="button"
+                data-tag="Tech / Setup"
+                class="tag-option-btn selected-tag flex items-center gap-2 p-3 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-950 text-left text-sm font-semibold transition-all"
+              >
+                <span class="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0"></span>
+                <span>Tech / Setup</span>
+              </button>
+
+              <button
+                type="button"
+                data-tag="Feedback"
+                class="tag-option-btn flex items-center gap-2 p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-left text-sm font-semibold transition-all"
+              >
+                <span class="w-2.5 h-2.5 rounded-full bg-violet-500 shrink-0"></span>
+                <span>Feedback</span>
+              </button>
+
+              <button
+                type="button"
+                data-tag="Next Step"
+                class="tag-option-btn flex items-center gap-2 p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-left text-sm font-semibold transition-all"
+              >
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+                <span>Next Step</span>
+              </button>
+
+              <button
+                type="button"
+                data-tag="Stuck"
+                class="tag-option-btn flex items-center gap-2 p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-left text-sm font-semibold transition-all"
+              >
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
+                <span>Stuck</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Optional 1-line note -->
+          <div>
+            <label for="learner-note-input" class="block text-sm font-semibold text-slate-800 mb-1.5">
+              Quick 1-line note <span class="text-slate-400 font-normal">(optional)</span>
+            </label>
+            <input
+              id="learner-note-input"
+              type="text"
+              maxlength="60"
+              placeholder="e.g. Export error on PC 12 / quick check on layout"
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+            />
+          </div>
+
+          <!-- Submit Button -->
+          <button
+            id="submit-request-btn"
+            type="submit"
+            class="w-full py-3.5 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-base shadow-sm transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            Join Help Queue
+          </button>
+        </form>
+      </div>
+
+      <!-- Mini Live Glance Footer for Learners -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between text-xs sm:text-sm text-slate-600 shadow-sm">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+          <span>Currently helping: <strong id="learner-footer-helping" class="text-slate-900">Available</strong></span>
+        </div>
+        <div class="font-semibold text-indigo-700" id="learner-footer-count">
+          0 in queue
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 2: TEACHER CONTROL & SHARED CLASSROOM BOARD VIEW     -->
+    <!-- ========================================================= -->
+    <section id="teacher-view" class="hidden space-y-6">
+
+      <!-- Top Share & Session Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 pulse-dot"></span>
+            Shared Board Active
+          </span>
+          <p class="text-sm text-slate-600 hidden sm:block">
+            Learners join from their VLE or phones — only you can reorder or clear entries.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Share / QR Modal Trigger -->
+          <button
+            id="open-share-modal-btn"
+            type="button"
+            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 3.75 9.375v-4.5ZM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 0 1-1.125-1.125v-4.5ZM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 13.5 9.375v-4.5Z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 6.75h.75v.75h-.75v-.75ZM6.75 16.5h.75v.75h-.75v-.75ZM16.5 6.75h.75v.75h-.75v-.75ZM13.5 13.5h.75v.75h-.75v-.75ZM13.5 19.5h.75v.75h-.75v-.75ZM19.5 13.5h.75v.75h-.75v-.75ZM19.5 19.5h.75v.75h-.75v-.75ZM16.5 16.5h.75v.75h-.75v-.75Z" />
+            </svg>
+            Learner Link & QR
+          </button>
+
+          <!-- Change Teacher PIN Button -->
+          <button
+            id="open-pin-settings-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+            </svg>
+            PIN: <span id="display-current-pin">1234</span>
+          </button>
+
+          <!-- Clear All / Reset Session -->
+          <button
+            id="open-reset-modal-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+            </svg>
+            Reset Session
+          </button>
+        </div>
+      </div>
+
+      <!-- 16:9 Friendly Two-Column Studio Board Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT COLUMN (5 cols): HELPING NOW SPOTLIGHT -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-lg border border-slate-800 relative overflow-hidden">
+            <div class="flex items-center justify-between mb-6">
+              <div class="flex items-center gap-2.5">
+                <span class="w-3 h-3 rounded-full bg-emerald-400 pulse-dot"></span>
+                <h2 class="text-sm font-bold uppercase tracking-widest text-slate-300">Helping Now</h2>
+              </div>
+
+              <!-- Live Elapsed Timer Badge -->
+              <div id="helping-timer-badge" class="hidden items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-amber-300 font-mono text-sm font-bold">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                </svg>
+                <span id="helping-elapsed-time">00:00</span>
+              </div>
+            </div>
+
+            <!-- Active Learner Spotlight Content -->
+            <div id="helping-now-occupied" class="hidden space-y-6">
+              <div>
+                <div id="helping-now-name" class="text-4xl sm:text-5xl font-extrabold tracking-tight text-white break-words">
+                  Alex M.
+                </div>
+                <div class="mt-3 flex flex-wrap items-center gap-2.5">
+                  <span id="helping-now-tag" class="px-3.5 py-1 rounded-full text-sm font-bold bg-sky-500/20 text-sky-300 border border-sky-400/30">
+                    Tech / Setup
+                  </span>
+                </div>
+                <p id="helping-now-note" class="mt-4 text-base text-slate-300 bg-slate-800/80 rounded-2xl p-4 border border-slate-700/80 hidden">
+                </p>
+              </div>
+
+              <div class="pt-2 flex flex-col sm:flex-row gap-3">
+                <button
+                  id="mark-done-btn"
+                  type="button"
+                  class="flex-1 py-4 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-base shadow-md transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
+                >
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                  </svg>
+                  Mark Done
+                </button>
+              </div>
+            </div>
+
+            <!-- Empty Spotlight State -->
+            <div id="helping-now-empty" class="py-10 text-center space-y-4">
+              <div class="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center mx-auto text-slate-400">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
+                </svg>
+              </div>
+              <div>
+                <p class="text-xl font-bold text-slate-200">No learner in spotlight</p>
+                <p class="text-sm text-slate-400 mt-1">Click <strong class="text-white">Help Next</strong> on the queue to call someone up.</p>
+              </div>
+              <button
+                id="call-first-in-queue-btn"
+                type="button"
+                class="hidden mx-auto mt-2 inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm transition"
+              >
+                Help #1 in Queue Now
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Legend Card for Shared Screen Readability -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Support Tags</h3>
+            <div class="flex flex-wrap gap-2">
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-800 border border-sky-200">
+                <span class="w-2 h-2 rounded-full bg-sky-500"></span> Tech / Setup
+              </span>
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-violet-100 text-violet-800 border border-violet-200">
+                <span class="w-2 h-2 rounded-full bg-violet-500"></span> Feedback
+              </span>
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Next Step
+              </span>
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span> Stuck
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN (7 cols): WAITING QUEUE LIST -->
+        <div class="lg:col-span-7 bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Waiting Queue</h2>
+              <span id="board-waiting-badge" class="px-3 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800">
+                0 waiting
+              </span>
+            </div>
+            <span class="text-xs font-medium text-slate-400 hidden sm:inline">Ordered by arrival</span>
+          </div>
+
+          <!-- Queue Items Container -->
+          <div id="waiting-queue-list" class="divide-y divide-slate-100">
+            <!-- Dynamically populated -->
+          </div>
+
+          <!-- Empty Queue State -->
+          <div id="waiting-queue-empty" class="p-12 text-center space-y-2">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+              </svg>
+            </div>
+            <p class="text-base font-bold text-slate-800">Nobody waiting right now</p>
+            <p class="text-sm text-slate-500 max-w-sm mx-auto">
+              When learners submit their name from their computer or phone, they will appear here automatically in order.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 1: TEACHER PIN ENTRY / SETTINGS MODAL               -->
+  <!-- ========================================================= -->
+  <div id="pin-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-5">
+      <div class="flex items-start justify-between">
+        <div>
+          <h3 id="pin-modal-title" class="text-lg font-bold text-slate-900">Enter Teacher PIN</h3>
+          <p id="pin-modal-desc" class="text-xs text-slate-500 mt-0.5">
+            Protects board controls from accidental student edits. (Default: <span class="font-mono font-bold text-slate-700" id="pin-hint-text">1234</span>)
+          </p>
+        </div>
+        <button type="button" id="close-pin-modal-btn" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="pin-form" class="space-y-4">
+        <input
+          id="pin-input"
+          type="password"
+          inputmode="numeric"
+          pattern="[0-9]{4}"
+          maxlength="4"
+          required
+          placeholder="••••"
+          class="w-full text-center tracking-[0.6em] font-mono text-2xl font-bold py-3 px-4 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+        <p id="pin-error-msg" class="hidden text-xs font-semibold text-rose-600 text-center">
+          Incorrect PIN. Try again.
+        </p>
+        <button
+          type="submit"
+          id="pin-submit-btn"
+          class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition"
+        >
+          Unlock Teacher Board
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 2: SHARE LEARNER LINK & QR CODE MODAL               -->
+  <!-- ========================================================= -->
+  <div id="share-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5">
+      <div class="flex items-start justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Share with Learners</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Pin this link on your VLE or let learners scan from their phone.</p>
+        </div>
+        <button type="button" id="close-share-modal-btn" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- QR Code Preview (via reliable public QR API with clean fallback) -->
+      <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 flex flex-col items-center justify-center text-center">
+        <img
+          id="share-qr-img"
+          src=""
+          alt="QR code to join Help Queue"
+          class="w-44 h-44 rounded-xl bg-white p-2 border border-slate-200 shadow-xs"
+          onerror="this.style.display='none'; document.getElementById('qr-fallback-text').classList.remove('hidden');"
+        />
+        <p id="qr-fallback-text" class="hidden text-xs text-slate-500 py-6">
+          Copy the link below and paste it onto your VLE page.
+        </p>
+        <p class="text-xs font-medium text-slate-500 mt-3">Scan with phone camera or open via VLE</p>
+      </div>
+
+      <!-- Copy URL Row -->
+      <div class="flex items-center gap-2">
+        <input
+          id="share-url-input"
+          type="text"
+          readonly
+          class="flex-1 px-3 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-mono text-slate-700 focus:outline-none"
+        />
+        <button
+          id="copy-link-btn"
+          type="button"
+          class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 transition"
+        >
+          Copy Link
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 3: RESET SESSION CONFIRMATION MODAL                 -->
+  <!-- ========================================================= -->
+  <div id="reset-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-5">
+      <div>
+        <h3 class="text-lg font-bold text-slate-900">Clear & Reset Session?</h3>
+        <p class="text-sm text-slate-500 mt-1">
+          This will clear the <strong>Helping Now</strong> slot and remove everyone currently waiting in the queue. Ideal at the end of a class.
+        </p>
+      </div>
+      <div class="flex items-center justify-end gap-2.5">
+        <button
+          id="cancel-reset-btn"
+          type="button"
+          class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition"
+        >
+          Cancel
+        </button>
+        <button
+          id="confirm-reset-btn"
+          type="button"
+          class="px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 transition"
+        >
+          Clear All
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase & Application Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      collection
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ---------------------------------------------------------
+    // 1. FIREBASE INITIALIZATION & AUTHENTICATION
+    // ---------------------------------------------------------
+    const appId = typeof __app_id !== "undefined" ? __app_id : "studio-help-queue-default";
+    const firebaseConfig = typeof __firebase_config !== "undefined"
+      ? JSON.parse(__firebase_config)
+      : null;
+
+    let app = null;
+    let auth = null;
+    let db = null;
+    let currentUser = null;
+
+    // Application state synced from Firestore
+    let allEntries = []; // { id, name, tag, note, status, orderIndex, createdAt, startedAt, ownerUid }
+    let sessionConfig = { teacherPin: "1234" };
+    let isTeacherMode = false;
+    let pinModalMode = "unlock"; // "unlock" | "change"
+    let selectedTag = "Tech / Setup";
+    let timerInterval = null;
+
+    // Tag badge styling map for high-contrast studio readability
+    const TAG_STYLES = {
+      "Tech / Setup": {
+        light: "bg-sky-100 text-sky-800 border-sky-200",
+        dark: "bg-sky-500/20 text-sky-300 border-sky-400/30",
+        dot: "bg-sky-500"
+      },
+      "Feedback": {
+        light: "bg-violet-100 text-violet-800 border-violet-200",
+        dark: "bg-violet-500/20 text-violet-300 border-violet-400/30",
+        dot: "bg-violet-500"
+      },
+      "Next Step": {
+        light: "bg-emerald-100 text-emerald-800 border-emerald-200",
+        dark: "bg-emerald-500/20 text-emerald-300 border-emerald-400/30",
+        dot: "bg-emerald-500"
+      },
+      "Stuck": {
+        light: "bg-amber-100 text-amber-900 border-amber-200",
+        dark: "bg-amber-500/20 text-amber-300 border-amber-400/30",
+        dot: "bg-amber-500"
+      }
+    };
+
+    // ---------------------------------------------------------
+    // 2. UI HELPER UTILITIES (TOASTS, ESCAPING, TIME FORMATTING)
+    // ---------------------------------------------------------
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      const colors = {
+        info: "bg-slate-900 text-white border-slate-700",
+        success: "bg-emerald-700 text-white border-emerald-600",
+        error: "bg-rose-700 text-white border-rose-600"
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-sm font-medium transition-all transform translate-y-0 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function formatElapsed(ms) {
+      const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = totalSeconds % 60;
+      return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+
+    function formatWaitBadge(createdAt) {
+      if (!createdAt) return "Just now";
+      const diffMins = Math.max(0, Math.floor((Date.now() - createdAt) / 60000));
+      if (diffMins < 1) return "Just now";
+      if (diffMins === 1) return "1 min wait";
+      return `${diffMins} mins wait`;
+    }
+
+    // ---------------------------------------------------------
+    // 3. FIRESTORE PATH HELPERS (STRICT RULE 1 COMPLIANCE)
+    // ---------------------------------------------------------
+    function getQueueCollectionRef() {
+      return collection(db, "artifacts", appId, "public", "data", "help_queue_entries");
+    }
+
+    function getQueueDocRef(docId) {
+      return doc(db, "artifacts", appId, "public", "data", "help_queue_entries", docId);
+    }
+
+    function getSessionMetaDocRef() {
+      return doc(db, "artifacts", appId, "public", "data", "help_queue_meta", "session_settings");
+    }
+
+    // ---------------------------------------------------------
+    // 4. INITIALIZE AUTH & REAL-TIME LISTENERS
+    // ---------------------------------------------------------
+    async function initApp() {
+      try {
+        if (!firebaseConfig) {
+          document.getElementById("connection-status").textContent = "Offline preview mode";
+          return;
+        }
+
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        // Rule 3: Sign in FIRST before attaching Firestore listeners
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        onAuthStateChanged(auth, (user) => {
+          currentUser = user;
+          if (user) {
+            document.getElementById("connection-dot").className = "w-2 h-2 rounded-full bg-emerald-500 inline-block";
+            document.getElementById("connection-status").textContent = "Live synced";
+            subscribeToRealtimeData();
+          }
+        });
+      } catch (err) {
+        console.error("Initialization error:", err);
+        document.getElementById("connection-dot").className = "w-2 h-2 rounded-full bg-rose-500 inline-block";
+        document.getElementById("connection-status").textContent = "Connection issue";
+        showToast("Could not connect to live sync.", "error");
+      }
+    }
+
+    function subscribeToRealtimeData() {
+      if (!currentUser || !db) return;
+
+      // Listener 1: All active queue entries (Rule 2: simple collection query, sort in memory)
+      onSnapshot(
+        getQueueCollectionRef(),
+        (snapshot) => {
+          const items = [];
+          snapshot.forEach((docSnap) => {
+            items.push({ id: docSnap.id, ...docSnap.data() });
+          });
+          allEntries = items;
+          renderAllViews();
+        },
+        (error) => {
+          console.error("Queue listener error:", error);
+          showToast("Sync interrupted. Retrying...", "error");
+        }
+      );
+
+      // Listener 2: Session settings (Teacher PIN)
+      onSnapshot(
+        getSessionMetaDocRef(),
+        (docSnap) => {
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+            if (data.teacherPin) {
+              sessionConfig.teacherPin = String(data.teacherPin);
+            }
+          }
+          document.getElementById("display-current-pin").textContent = sessionConfig.teacherPin;
+          document.getElementById("pin-hint-text").textContent = sessionConfig.teacherPin;
+        },
+        (error) => {
+          console.error("Session meta listener error:", error);
+        }
+      );
+    }
+
+    // ---------------------------------------------------------
+    // 5. DERIVED QUEUE SELECTORS
+    // ---------------------------------------------------------
+    function getHelpingNowEntry() {
+      return allEntries.find((item) => item.status === "helping") || null;
+    }
+
+    function getWaitingEntries() {
+      return allEntries
+        .filter((item) => item.status === "waiting")
+        .sort((a, b) => {
+          const orderA = typeof a.orderIndex === "number" ? a.orderIndex : a.createdAt || 0;
+          const orderB = typeof b.orderIndex === "number" ? b.orderIndex : b.createdAt || 0;
+          return orderA - orderB;
+        });
+    }
+
+    function getCurrentLearnerEntry() {
+      if (!currentUser) return null;
+      return (
+        allEntries.find(
+          (item) =>
+            item.ownerUid === currentUser.uid &&
+            (item.status === "waiting" || item.status === "helping")
+        ) || null
+      );
+    }
+
+    // ---------------------------------------------------------
+    // 6. RENDERING BOTH LEARNER & TEACHER VIEWS
+    // ---------------------------------------------------------
+    function renderAllViews() {
+      const helpingNow = getHelpingNowEntry();
+      const waitingList = getWaitingEntries();
+      const myTicket = getCurrentLearnerEntry();
+
+      // Header waiting count
+      document.getElementById("header-waiting-count").textContent = `${waitingList.length} waiting`;
+
+      // Render Learner View
+      renderLearnerView(helpingNow, waitingList, myTicket);
+
+      // Render Teacher / Shared Board View
+      renderTeacherView(helpingNow, waitingList);
+    }
+
+    function renderLearnerView(helpingNow, waitingList, myTicket) {
+      const activeCard = document.getElementById("learner-active-card");
+      const formCard = document.getElementById("learner-form-card");
+
+      // Footer summary
+      document.getElementById("learner-footer-helping").textContent = helpingNow
+        ? helpingNow.name
+        : "Available";
+      document.getElementById("learner-footer-count").textContent = `${waitingList.length} in queue`;
+
+      if (myTicket) {
+        activeCard.classList.remove("hidden");
+        formCard.classList.add("hidden");
+
+        const tagStyle = TAG_STYLES[myTicket.tag] || TAG_STYLES["Tech / Setup"];
+        document.getElementById("learner-ticket-name").textContent = myTicket.name;
+        const noteEl = document.getElementById("learner-ticket-note");
+        if (myTicket.note) {
+          noteEl.textContent = `"${myTicket.note}"`;
+          noteEl.classList.remove("hidden");
+        } else {
+          noteEl.classList.add("hidden");
+        }
+
+        const tagBadge = document.getElementById("learner-ticket-tag");
+        tagBadge.textContent = myTicket.tag;
+        tagBadge.className = `shrink-0 px-3 py-1 rounded-full text-xs font-semibold border ${tagStyle.light}`;
+
+        const banner = document.getElementById("learner-status-banner");
+        const posLabel = document.getElementById("learner-position-label");
+        const posValue = document.getElementById("learner-position-value");
+        const posSub = document.getElementById("learner-position-subtext");
+
+        if (myTicket.status === "helping") {
+          activeCard.className = "bg-white rounded-2xl border-2 border-emerald-500 shadow-lg overflow-hidden";
+          banner.className = "bg-emerald-600 text-white px-5 py-3 flex items-center justify-between";
+          posLabel.textContent = "Your Turn Now";
+          posValue.textContent = "You're up!";
+          posValue.className = "text-4xl sm:text-5xl font-extrabold text-emerald-600 tracking-tight";
+          posSub.textContent = "Your teacher is ready to help you now.";
+        } else {
+          const index = waitingList.findIndex((item) => item.id === myTicket.id);
+          const position = index >= 0 ? index + 1 : 1;
+          activeCard.className = "bg-white rounded-2xl border-2 border-indigo-600 shadow-lg overflow-hidden";
+          banner.className = "bg-indigo-600 text-white px-5 py-3 flex items-center justify-between";
+          posLabel.textContent = "Queue Position";
+          posValue.textContent = `#${position}`;
+          posValue.className = "text-4xl sm:text-5xl font-extrabold text-slate-900 tracking-tight";
+          posSub.textContent =
+            position === 1
+              ? "You are next up! Keep working until called."
+              : `There ${position - 1 === 1 ? "is 1 learner" : `are ${position - 1} learners`} ahead of you.`;
+        }
+
+        document.getElementById("learner-seeing-current").textContent = helpingNow
+          ? `${helpingNow.name} (${helpingNow.tag})`
+          : "Nobody right now";
+      } else {
+        activeCard.classList.add("hidden");
+        formCard.classList.remove("hidden");
+      }
+    }
+
+    function renderTeacherView(helpingNow, waitingList) {
+      // 1. Helping Now Spotlight
+      const occupiedEl = document.getElementById("helping-now-occupied");
+      const emptyEl = document.getElementById("helping-now-empty");
+      const timerBadge = document.getElementById("helping-timer-badge");
+      const callFirstBtn = document.getElementById("call-first-in-queue-btn");
+
+      if (helpingNow) {
+        occupiedEl.classList.remove("hidden");
+        emptyEl.classList.add("hidden");
+        timerBadge.classList.remove("hidden");
+        timerBadge.classList.add("inline-flex");
+
+        document.getElementById("helping-now-name").textContent = helpingNow.name;
+        const tagEl = document.getElementById("helping-now-tag");
+        const style = TAG_STYLES[helpingNow.tag] || TAG_STYLES["Tech / Setup"];
+        tagEl.textContent = helpingNow.tag;
+        tagEl.className = `px-3.5 py-1 rounded-full text-sm font-bold border ${style.dark}`;
+
+        const noteEl = document.getElementById("helping-now-note");
+        if (helpingNow.note) {
+          noteEl.textContent = helpingNow.note;
+          noteEl.classList.remove("hidden");
+        } else {
+          noteEl.classList.add("hidden");
+        }
+
+        updateActiveTimerDisplay();
+      } else {
+        occupiedEl.classList.add("hidden");
+        emptyEl.classList.remove("hidden");
+        timerBadge.classList.add("hidden");
+        timerBadge.classList.remove("inline-flex");
+
+        if (waitingList.length > 0) {
+          callFirstBtn.classList.remove("hidden");
+          callFirstBtn.textContent = `Help #1 (${waitingList[0].name}) Now`;
+        } else {
+          callFirstBtn.classList.add("hidden");
+        }
+      }
+
+      // 2. Waiting Queue List
+      const listEl = document.getElementById("waiting-queue-list");
+      const emptyQueueEl = document.getElementById("waiting-queue-empty");
+      document.getElementById("board-waiting-badge").textContent = `${waitingList.length} waiting`;
+
+      if (waitingList.length === 0) {
+        listEl.innerHTML = "";
+        emptyQueueEl.classList.remove("hidden");
+        return;
+      }
+
+      emptyQueueEl.classList.add("hidden");
+      listEl.innerHTML = waitingList
+        .map((item, idx) => {
+          const style = TAG_STYLES[item.tag] || TAG_STYLES["Tech / Setup"];
+          const isFirst = idx === 0;
+          const isLast = idx === waitingList.length - 1;
+          const waitText = formatWaitBadge(item.createdAt);
+
+          return `
+            <div class="p-4 sm:px-6 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/80 transition">
+              <!-- Left: Position + Name + Tag + Note -->
+              <div class="flex items-start sm:items-center gap-4 min-w-0">
+                <div class="w-10 h-10 rounded-xl ${isFirst ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700"} font-extrabold text-base flex items-center justify-center shrink-0">
+                  #${idx + 1}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-lg sm:text-xl font-bold text-slate-900 truncate">${escapeHtml(item.name)}</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${style.light}">
+                      ${escapeHtml(item.tag)}
+                    </span>
+                    <span class="text-xs text-slate-400 font-medium">${waitText}</span>
+                  </div>
+                  ${
+                    item.note
+                      ? `<p class="text-xs sm:text-sm text-slate-500 mt-1 truncate">${escapeHtml(item.note)}</p>`
+                      : ""
+                  }
+                </div>
+              </div>
+
+              <!-- Right: Teacher-Only Controls -->
+              <div class="flex items-center gap-1.5 sm:gap-2 self-end sm:self-center shrink-0">
+                <!-- Move Up -->
+                <button
+                  type="button"
+                  data-action="move-up"
+                  data-id="${item.id}"
+                  ${isFirst ? "disabled" : ""}
+                  title="Move up in queue"
+                  class="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none transition"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" />
+                  </svg>
+                </button>
+
+                <!-- Move Down -->
+                <button
+                  type="button"
+                  data-action="move-down"
+                  data-id="${item.id}"
+                  ${isLast ? "disabled" : ""}
+                  title="Move down in queue"
+                  class="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none transition"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                  </svg>
+                </button>
+
+                <!-- Help Now / Start -->
+                <button
+                  type="button"
+                  data-action="start-help"
+                  data-id="${item.id}"
+                  class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs transition"
+                >
+                  Help Now
+                </button>
+
+                <!-- Remove -->
+                <button
+                  type="button"
+                  data-action="remove"
+                  data-id="${item.id}"
+                  title="Remove from queue"
+                  class="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function updateActiveTimerDisplay() {
+      const helpingNow = getHelpingNowEntry();
+      if (!helpingNow || !helpingNow.startedAt) return;
+      const elapsed = Date.now() - helpingNow.startedAt;
+      document.getElementById("helping-elapsed-time").textContent = formatElapsed(elapsed);
+    }
+
+    // Tick every second for the live elapsed timer and wait badges
+    timerInterval = setInterval(() => {
+      if (isTeacherMode) {
+        updateActiveTimerDisplay();
+      }
+    }, 1000);
+
+    // ---------------------------------------------------------
+    // 7. LEARNER ACTIONS (ADD TICKET & SELF-CANCEL)
+    // ---------------------------------------------------------
+    // Tag selection buttons
+    document.querySelectorAll(".tag-option-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedTag = btn.dataset.tag;
+        document.querySelectorAll(".tag-option-btn").forEach((b) => {
+          b.className =
+            "tag-option-btn flex items-center gap-2 p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-left text-sm font-semibold transition-all";
+        });
+        btn.className =
+          "tag-option-btn selected-tag flex items-center gap-2 p-3 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-950 text-left text-sm font-semibold transition-all";
+      });
+    });
+
+    // Learner form submit
+    document.getElementById("help-request-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentUser || !db) {
+        showToast("Still connecting to live board, please wait a moment.", "error");
+        return;
+      }
+
+      // Prevent duplicate active ticket from same device
+      if (getCurrentLearnerEntry()) {
+        showToast("You are already in the queue!", "info");
+        return;
+      }
+
+      const nameInput = document.getElementById("learner-name-input");
+      const noteInput = document.getElementById("learner-note-input");
+      const submitBtn = document.getElementById("submit-request-btn");
+
+      const cleanName = nameInput.value.trim();
+      const cleanNote = noteInput.value.trim();
+
+      if (!cleanName) {
+        showToast("Please enter your First Name + Last Initial.", "error");
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Adding to board...";
+
+      try {
+        const now = Date.now();
+        await addDoc(getQueueCollectionRef(), {
+          name: cleanName,
+          tag: selectedTag,
+          note: cleanNote,
+          status: "waiting",
+          orderIndex: now,
+          createdAt: now,
+          startedAt: null,
+          ownerUid: currentUser.uid
+        });
+
+        nameInput.value = "";
+        noteInput.value = "";
+        showToast("Added to the Help Queue!", "success");
+      } catch (err) {
+        console.error("Submit failed:", err);
+        showToast("Could not add to queue. Please try again.", "error");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+          Join Help Queue
+        `;
+      }
+    });
+
+    // Learner self-cancel ("I'm sorted")
+    document.getElementById("learner-cancel-btn").addEventListener("click", async () => {
+      const myTicket = getCurrentLearnerEntry();
+      if (!myTicket || !currentUser || !db) return;
+
+      try {
+        await deleteDoc(getQueueDocRef(myTicket.id));
+        showToast("Removed from queue — glad you're sorted!", "success");
+      } catch (err) {
+        console.error("Cancel failed:", err);
+        showToast("Could not remove entry. Try again.", "error");
+      }
+    });
+
+    // ---------------------------------------------------------
+    // 8. TEACHER BOARD ACTIONS (START, DONE, REORDER, REMOVE, RESET)
+    // ---------------------------------------------------------
+    async function startHelpingEntry(entryId) {
+      if (!isTeacherMode || !currentUser || !db) return;
+      try {
+        // If someone is currently being helped, mark them done automatically
+        const currentHelping = getHelpingNowEntry();
+        if (currentHelping && currentHelping.id !== entryId) {
+          await deleteDoc(getQueueDocRef(currentHelping.id));
+        }
+
+        await updateDoc(getQueueDocRef(entryId), {
+          status: "helping",
+          startedAt: Date.now()
+        });
+        showToast("Moved learner to Helping Now.", "success");
+      } catch (err) {
+        console.error("Start helping error:", err);
+        showToast("Failed to update status.", "error");
+      }
+    }
+
+    async function markCurrentDone() {
+      if (!isTeacherMode || !currentUser || !db) return;
+      const currentHelping = getHelpingNowEntry();
+      if (!currentHelping) return;
+
+      try {
+        await deleteDoc(getQueueDocRef(currentHelping.id));
+        showToast(`Marked ${currentHelping.name} as done.`, "success");
+      } catch (err) {
+        console.error("Mark done error:", err);
+        showToast("Failed to complete entry.", "error");
+      }
+    }
+
+    async function swapQueuePositions(entryId, direction) {
+      if (!isTeacherMode || !currentUser || !db) return;
+      const waitingList = getWaitingEntries();
+      const idx = waitingList.findIndex((item) => item.id === entryId);
+      if (idx === -1) return;
+
+      const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+      if (swapIdx < 0 || swapIdx >= waitingList.length) return;
+
+      const itemA = waitingList[idx];
+      const itemB = waitingList[swapIdx];
+
+      const orderA = typeof itemA.orderIndex === "number" ? itemA.orderIndex : itemA.createdAt;
+      const orderB = typeof itemB.orderIndex === "number" ? itemB.orderIndex : itemB.createdAt;
+
+      // Ensure distinct values if timestamps happened to match
+      const newOrderForA = orderB;
+      const newOrderForB = orderA === orderB ? orderB + 1 : orderA;
+
+      try {
+        await Promise.all([
+          updateDoc(getQueueDocRef(itemA.id), { orderIndex: newOrderForA }),
+          updateDoc(getQueueDocRef(itemB.id), { orderIndex: newOrderForB })
+        ]);
+      } catch (err) {
+        console.error("Reorder error:", err);
+        showToast("Could not reorder queue.", "error");
+      }
+    }
+
+    async function removeQueueEntry(entryId) {
+      if (!isTeacherMode || !currentUser || !db) return;
+      try {
+        await deleteDoc(getQueueDocRef(entryId));
+        showToast("Entry removed.", "info");
+      } catch (err) {
+        console.error("Remove entry error:", err);
+        showToast("Failed to remove entry.", "error");
+      }
+    }
+
+    async function resetEntireSession() {
+      if (!isTeacherMode || !currentUser || !db) return;
+      try {
+        const deletions = allEntries.map((item) => deleteDoc(getQueueDocRef(item.id)));
+        await Promise.all(deletions);
+        document.getElementById("reset-modal").classList.add("hidden");
+        showToast("Session cleared for next class.", "success");
+      } catch (err) {
+        console.error("Reset session error:", err);
+        showToast("Error clearing session.", "error");
+      }
+    }
+
+    // Event delegation for Teacher queue row buttons
+    document.getElementById("waiting-queue-list").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+
+      if (action === "start-help") startHelpingEntry(id);
+      if (action === "move-up") swapQueuePositions(id, "up");
+      if (action === "move-down") swapQueuePositions(id, "down");
+      if (action === "remove") removeQueueEntry(id);
+    });
+
+    document.getElementById("mark-done-btn").addEventListener("click", markCurrentDone);
+
+    document.getElementById("call-first-in-queue-btn").addEventListener("click", () => {
+      const waitingList = getWaitingEntries();
+      if (waitingList.length > 0) {
+        startHelpingEntry(waitingList[0].id);
+      }
+    });
+
+    // ---------------------------------------------------------
+    // 9. TEACHER MODE SWITCH & PIN PROTECTION
+    // ---------------------------------------------------------
+    function setTeacherMode(enabled) {
+      isTeacherMode = enabled;
+      const learnerView = document.getElementById("learner-view");
+      const teacherView = document.getElementById("teacher-view");
+      const toggleBtn = document.getElementById("mode-toggle-btn");
+      const toggleLabel = document.getElementById("mode-toggle-label");
+      const headerPill = document.getElementById("header-queue-pill");
+
+      if (enabled) {
+        learnerView.classList.add("hidden");
+        teacherView.classList.remove("hidden");
+        headerPill.classList.add("hidden");
+        toggleLabel.textContent = "Switch to Learner View";
+        toggleBtn.className =
+          "inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all shadow-sm bg-white text-slate-800 border-slate-300 hover:bg-slate-50";
+        renderAllViews();
+      } else {
+        teacherView.classList.add("hidden");
+        learnerView.classList.remove("hidden");
+        headerPill.classList.remove("hidden");
+        toggleLabel.textContent = "Teacher / Board Mode";
+        toggleBtn.className =
+          "inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all shadow-sm bg-slate-900 text-white border-slate-900 hover:bg-slate-800";
+        renderAllViews();
+      }
+    }
+
+    function openPinModal(mode = "unlock") {
+      pinModalMode = mode;
+      const modal = document.getElementById("pin-modal");
+      const title = document.getElementById("pin-modal-title");
+      const desc = document.getElementById("pin-modal-desc");
+      const submitBtn = document.getElementById("pin-submit-btn");
+      const input = document.getElementById("pin-input");
+      const err = document.getElementById("pin-error-msg");
+
+      err.classList.add("hidden");
+      input.value = "";
+
+      if (mode === "unlock") {
+        title.textContent = "Enter Teacher PIN";
+        desc.innerHTML = `Protects board controls from student edits. (Current PIN: <span class="font-mono font-bold text-slate-700">${escapeHtml(sessionConfig.teacherPin)}</span>)`;
+        submitBtn.textContent = "Unlock Teacher Board";
+      } else {
+        title.textContent = "Set New 4-Digit PIN";
+        desc.textContent = "Choose a 4-digit PIN for unlocking Teacher / Board Mode.";
+        submitBtn.textContent = "Save New PIN";
+      }
+
+      modal.classList.remove("hidden");
+      setTimeout(() => input.focus(), 50);
+    }
+
+    document.getElementById("mode-toggle-btn").addEventListener("click", () => {
+      if (isTeacherMode) {
+        setTeacherMode(false);
+      } else {
+        openPinModal("unlock");
+      }
+    });
+
+    document.getElementById("open-pin-settings-btn").addEventListener("click", () => {
+      openPinModal("change");
+    });
+
+    document.getElementById("close-pin-modal-btn").addEventListener("click", () => {
+      document.getElementById("pin-modal").classList.add("hidden");
+    });
+
+    document.getElementById("pin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inputVal = document.getElementById("pin-input").value.trim();
+      const err = document.getElementById("pin-error-msg");
+
+      if (pinModalMode === "unlock") {
+        if (inputVal === sessionConfig.teacherPin) {
+          document.getElementById("pin-modal").classList.add("hidden");
+          setTeacherMode(true);
+          showToast("Teacher / Board Mode unlocked.", "success");
+        } else {
+          err.textContent = "Incorrect PIN. Try again.";
+          err.classList.remove("hidden");
+        }
+      } else {
+        if (!/^\d{4}$/.test(inputVal)) {
+          err.textContent = "Please enter exactly 4 digits.";
+          err.classList.remove("hidden");
+          return;
+        }
+        try {
+          if (currentUser && db) {
+            await setDoc(getSessionMetaDocRef(), { teacherPin: inputVal }, { merge: true });
+          }
+          sessionConfig.teacherPin = inputVal;
+          document.getElementById("display-current-pin").textContent = inputVal;
+          document.getElementById("pin-modal").classList.add("hidden");
+          showToast(`Teacher PIN updated to ${inputVal}.`, "success");
+        } catch (error) {
+          console.error("PIN save failed:", error);
+          showToast("Could not save PIN.", "error");
+        }
+      }
+    });
+
+    // ---------------------------------------------------------
+    // 10. SHARE LINK / QR MODAL & RESET MODAL HANDLERS
+    // ---------------------------------------------------------
+    document.getElementById("open-share-modal-btn").addEventListener("click", () => {
+      const currentUrl = window.location.href;
+      document.getElementById("share-url-input").value = currentUrl;
+      const qrImg = document.getElementById("share-qr-img");
+      qrImg.style.display = "block";
+      document.getElementById("qr-fallback-text").classList.add("hidden");
+      qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(currentUrl)}`;
+      document.getElementById("share-modal").classList.remove("hidden");
+    });
+
+    document.getElementById("close-share-modal-btn").addEventListener("click", () => {
+      document.getElementById("share-modal").classList.add("hidden");
+    });
+
+    document.getElementById("copy-link-btn").addEventListener("click", () => {
+      const urlInput = document.getElementById("share-url-input");
+      urlInput.select();
+      urlInput.setSelectionRange(0, 99999);
+      try {
+        document.execCommand("copy");
+        showToast("Learner link copied to clipboard!", "success");
+      } catch (err) {
+        showToast("Select and copy the link manually.", "info");
+      }
+    });
+
+    document.getElementById("open-reset-modal-btn").addEventListener("click", () => {
+      document.getElementById("reset-modal").classList.remove("hidden");
+    });
+
+    document.getElementById("cancel-reset-btn").addEventListener("click", () => {
+      document.getElementById("reset-modal").classList.add("hidden");
+    });
+
+    document.getElementById("confirm-reset-btn").addEventListener("click", resetEntireSession);
+
+    // Boot application
+    initApp();
+  </script>
+</body>
+</html>
